@@ -177,8 +177,13 @@ static class PartyTests
         var setBody = (Dictionary<string, object>)sent.Last(m => m.ContainsKey("Set"))["Set"];
         var readyBody = (Dictionary<string, object>)setBody["ready"];
         Check(true.Equals(readyBody["isReady"]) && party.IsReady && party.MemberReady["me"] == true, "ready state is sent and stored");
-        party.Receive(D("Set", D("user", D("sam", D("isReady", true)))));
+        party.Receive(D("Set", D("ready", D("username", "sam", "isReady", true, "manuallyInitiated", true))));
         Check(party.MemberReady["sam"] == true && activities.Any(a => a.Contains("sam is ready")), "friend ready state updates and logs activity");
+        int logged = activities.Count;
+        party.Receive(D("Set", D("ready", D("username", "me", "isReady", true))));
+        party.Receive(D("Set", D("ready", D("username", "sam", "isReady", true))));
+        party.Receive(D("Set", D("ready", D("username", "bob", "isReady", null)), "Chat", null));
+        Check(activities.Count == logged && party.MemberReady["bob"] == null, "own echoes, repeats and unknown states are not announced");
 
         // RTT history recorded for sparkline.
         party.Receive(D("State", D("ping", D("clientLatencyCalculation", time - 0.12))));

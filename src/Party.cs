@@ -127,7 +127,11 @@ public class Party
                 if (isReady) SetReady(true);
             }
             else if (part.Key == "List") ReceiveList(body);
-            else if (part.Key == "Set") ReceiveUsers(Get(body, "user") as Dictionary<string, object>);
+            else if (part.Key == "Set")
+            {
+                ReceiveUsers(Get(body, "user") as Dictionary<string, object>);
+                ReceiveReady(Get(body, "ready") as Dictionary<string, object>);
+            }
             else if (part.Key == "State") ReceiveState(body);
             else if (part.Key == "Error") throw new PartyException("Server: " + Get(body, "message"));
         }
@@ -253,17 +257,22 @@ public class Party
                 bool isNew = !Members.ContainsKey(user.Key);
                 if (info.ContainsKey("file") || isNew)
                     Members[user.Key] = FileLength(info);
-                if (info.ContainsKey("isReady"))
-                {
-                    bool? r = info["isReady"] as bool?;
-                    MemberReady[user.Key] = r;
-                    if (!isNew && r.HasValue && user.Key != Name)
-                        Activity("sync", user.Key + (r.Value ? " is ready" : " is not ready"));
-                }
                 if (isNew && user.Key != Name)
                     Activity("join", user.Key + " joined the party");
             }
         }
+        Changed();
+    }
+
+    void ReceiveReady(Dictionary<string, object> info)
+    {
+        string who = info == null ? null : Get(info, "username") as string;
+        if (who == null) return;
+        bool? before, ready = Get(info, "isReady") as bool?;
+        MemberReady.TryGetValue(who, out before);
+        MemberReady[who] = ready;
+        if (ready.HasValue && ready != before && who != Name)
+            Activity("sync", who + (ready.Value ? " is ready" : " is not ready"));
         Changed();
     }
 
