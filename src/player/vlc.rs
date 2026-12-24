@@ -235,6 +235,12 @@ impl State {
         position.clamp(0.0, self.duration.max(0.0))
     }
 
+    /// While paused VLC keeps repeating its last update, which is up to half a second older than the picture it stopped at.
+    fn stopped_at(&self, reported: f64, now: Instant) -> f64 {
+        let position = self.position(now);
+        if (0.0..0.5).contains(&(position - reported)) { position } else { reported }
+    }
+
     /// Takes in what VLC says, and returns what the person did there.
     fn see(&mut self, status: &Status, now: Instant) -> Vec<PlayerEvent> {
         let mut events = vec![];
@@ -263,7 +269,7 @@ impl State {
         if paused == self.paused {
             self.switching = None;
         } else if self.switching.is_none_or(|until| now > until) {
-            let position = if paused { status.time } else { self.position(now) };
+            let position = if paused { self.stopped_at(status.time, now) } else { self.position(now) };
             self.clock.set(position, now);
             self.paused = paused;
             self.switching = None;
@@ -288,7 +294,7 @@ impl State {
             self.clock.set(status.time, now);
             events.push(PlayerEvent::Seeked(status.time));
         } else if self.paused {
-            self.clock.position = status.time;
+            self.clock.position = self.stopped_at(status.time, now);
             self.clock.last = status.time;
         } else {
             self.clock.see(status.time, now, self.rate);
@@ -353,6 +359,8 @@ mod tests {
         assert_eq!(state.see(&status("playing", 900.0), at(4000)), [PlayerEvent::Seeked(900.0)], "the person jumped");
         assert_eq!(state.see(&status("paused", 900.2), at(4200)), [PlayerEvent::PlayStateChanged]);
         assert_eq!(state.position(at(9000)), 900.2);
+        state.see(&status("paused", 900.0), at(9010));
+        assert_eq!(state.position(at(9010)), 900.2, "an older update does not move the paused picture back");
 
         // Our own jump: VLC first repeats the old position, which must not count as the person jumping back.
         state.clock.set(100.0, at(9000));

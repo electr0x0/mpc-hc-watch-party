@@ -26,13 +26,18 @@ pub struct Entry {
     /// The person said this has no matching title.
     pub no_info: bool,
     pub card: Option<Card>,
+    /// Opened while history was turned off: never saved.
+    #[serde(skip)]
+    pub private: bool,
 }
 
 impl Entry {
+    /// Before this point it was hardly watched.
+    fn begun(&self) -> f64 { (self.duration * 0.05).min(60.0) }
+
     /// Where to go on, if it was left in the middle.
     pub fn resume(&self) -> Option<f64> {
-        let begun = (self.duration * 0.05).min(60.0);
-        (self.duration > 0.0 && self.position > begun && self.position < self.duration * FINISHED).then_some(self.position)
+        (self.duration > 0.0 && self.position > self.begun() && self.position < self.duration * FINISHED).then_some(self.position)
     }
 }
 
@@ -55,7 +60,7 @@ impl Library {
     }
 
     pub fn save(&self) {
-        if let Ok(text) = serde_json::to_string(&self.entries) {
+        if let Ok(text) = serde_json::to_string(&self.entries.iter().filter(|e| !e.private).collect::<Vec<_>>()) {
             let _ = crate::settings::write_file(&self.file, &text);
         }
     }
@@ -67,7 +72,7 @@ impl Library {
         let size = fs::metadata(path).map_or(0, |m| m.len());
         let same = |e: &Entry| (!path.is_empty() && e.path.eq_ignore_ascii_case(path))
             || ((e.duration - duration).abs() < 1.0 && if size > 0 { e.size == size } else { e.title == title });
-        let mut entry = match self.entries.iter().position(same) {
+        let mut entry = match self.entries.iter().position(same).filter(|_| self.enabled) {
             Some(i) => self.entries.remove(i),
             None => Entry { key: self.entries.iter().map(|e| e.key).max().unwrap_or(0) + 1, ..Entry::default() },
         };
@@ -82,6 +87,7 @@ impl Library {
         entry.size = size;
         entry.duration = duration;
         entry.last = now();
+        entry.private = !self.enabled;
         let key = entry.key;
         self.entries.insert(0, entry);
         self.entries.truncate(KEEP);
@@ -90,6 +96,10 @@ impl Library {
 
     pub fn progress(&mut self, key: u32, position: f64) {
         let Some(entry) = self.get(key) else { return };
+        // Opening a video starts it at 0:00. That must not wipe the place to go on from.
+        if entry.resume().is_some() && position <= entry.begun() {
+            return;
+        }
         entry.last = now();
         entry.position = position;
         if entry.duration > 0.0 && position >= entry.duration * FINISHED {
@@ -143,8 +153,13 @@ mod tests {
         library.progress(key, 30.0);
         assert_eq!(library.get(key).unwrap().resume(), None, "barely started");
         library.progress(key, 2534.0);
+        library.progress(key, 0.5);
+        library.enabled = false;
+        let secret = library.opened(&b, "b", 50.0);
+        library.progress(secret, 20.0);
         library.save();
         let mut library = Library::load(file.clone(), &[], true);
+        assert_eq!(library.entries.len(), 2, "nothing is kept while history is off");
         let key = library.opened(&moved, "moved", 6000.4);
         assert_eq!((library.entries.len(), library.get(key).unwrap().resume()), (2, Some(2534.0)), "a moved file is the same video");
 

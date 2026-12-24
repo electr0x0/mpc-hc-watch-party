@@ -35,6 +35,8 @@ pub struct Party {
     /// Password of the server, if it has one.
     pub password: String,
     pub pause_when_someone_leaves: bool,
+    /// Tell over the video who did what.
+    pub show_messages: bool,
     pub members: BTreeMap<String, Member>,
     /// Recent smoothed round trips, in milliseconds.
     pub rtt_history: Vec<f64>,
@@ -67,7 +69,7 @@ pub struct Party {
 impl Party {
     pub fn new(player: Rc<dyn Player>, name: &str, room: &str, clock: Rc<dyn Fn() -> f64>) -> Self {
         Party {
-            player, clock, room: room.into(), name: name.into(), password: String::new(), pause_when_someone_leaves: false,
+            player, clock, room: room.into(), name: name.into(), password: String::new(), pause_when_someone_leaves: false, show_messages: true,
             members: BTreeMap::new(), rtt_history: vec![], last_drift_ms: 0.0, out: vec![], events: vec![],
             connected: false, synced: false, slowed: false, is_ready: false, share: Share::default(), offset: 0.0,
             waiting_for_list: false, adopt_next: false, ended: false, file_just_opened: false, switched_file: false,
@@ -215,7 +217,8 @@ impl Party {
 
     // ---- what happens in the player ----
 
-    pub fn file_opened(&mut self) {
+    pub fn file_opened(&mut self, share: Share) {
+        self.share = share;
         self.file_just_opened = true;
         self.switched_file = self.last_duration > 0.0;
         self.ended = false;
@@ -429,12 +432,18 @@ impl Party {
 
         let Some(by) = by.filter(|_| !mine) else { return };
         if seek {
-            self.player.show_message(&format!("{by} is at {}", format_time(position)));
+            self.tell(&format!("{by} is at {}", format_time(position)));
             self.events.push(PartyEvent::Activity(format!("{by} jumped to {}", format_time(position))));
         } else if toggle {
             let what = format!("{by} {}", if paused { "paused" } else { "resumed" });
-            self.player.show_message(&what);
+            self.tell(&what);
             self.events.push(PartyEvent::Activity(what));
+        }
+    }
+
+    fn tell(&self, text: &str) {
+        if self.show_messages {
+            self.player.show_message(text);
         }
     }
 

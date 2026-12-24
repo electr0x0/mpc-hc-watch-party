@@ -14,6 +14,14 @@ pub fn data_folder() -> PathBuf {
     }
 }
 
+/// Things that can be made again: pictures and film details.
+pub fn cache_folder() -> PathBuf {
+    match env::var_os("WATCH_PARTY_HOME") {
+        Some(folder) => PathBuf::from(folder).join("cache"),
+        None => PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("mpc-hc-watch-party"),
+    }
+}
+
 /// Never leaves a half-written file behind.
 pub fn write_file(path: &Path, text: &str) -> io::Result<()> {
     if let Some(folder) = path.parent() {

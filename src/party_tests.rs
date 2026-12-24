@@ -48,7 +48,7 @@ impl Test {
         let clock = time.clone();
         let party = Party::new(player.clone(), "me", "room", Rc::new(move || clock.get()));
         let mut test = Test { player, party, time };
-        test.party.file_opened();
+        test.party.file_opened(Share::default());
         test.receive(json!({ "Hello": { "username": "me" } }));
         test.list(sam_watching);
         test
@@ -173,7 +173,7 @@ fn follows_friends() {
     t.player.position.set(3.0);
     t.player.duration.set(1100.0);
     t.player.paused.set(false);
-    t.party.file_opened();
+    t.party.file_opened(Share::default());
     t.report();
     t.list(true);
     assert!(t.player.paused() && t.play()["position"] == 3.0, "the next episode starts the party over, paused");
@@ -222,7 +222,7 @@ fn chat_and_ready() {
     assert!(!t.party.is_ready, "others can change my ready state");
     t.party.set_ready(true);
     t.party.file_closed();
-    t.party.file_opened();
+    t.party.file_opened(Share::default());
     assert!(!t.party.is_ready, "ready does not carry over to the next video");
     t.receive(json!({ "List": { "room": { "me": { "file": { "duration": 1000 }, "isReady": true } } } }));
     assert!(!t.party.everyone_ready(), "alone is not everyone");

@@ -60,7 +60,7 @@ impl Mpc {
             let instance = HINSTANCE::from(GetModuleHandleW(None)?);
             let class = WNDCLASSW { lpfnWndProc: Some(receive), hInstance: instance, lpszClassName: w!("WatchPartyMpc"), ..Default::default() };
             RegisterClassW(&class);   // fails harmlessly when it already exists
-            let window = CreateWindowExW(WINDOW_EX_STYLE(0), class.lpszClassName, w!("Watch Party"), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, Some(instance), None)?;
+            let window = CreateWindowExW(WINDOW_EX_STYLE(0), class.lpszClassName, w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, Some(instance), None)?;
             state.window.set(window);
             SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&state) as isize);
         }
