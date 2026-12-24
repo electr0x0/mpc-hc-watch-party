@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 public interface IPlayer
 {
@@ -49,16 +51,34 @@ public class Party
     public bool Slowed { get { return slowed; } }
     public bool IsReady { get { return isReady; } }
     public double Position { get { return PartyNow; } }
+    /// Password of the server, if it has one.
+    public string Password = "";
+    public bool PauseWhenSomeoneLeaves;
+    /// Everyone (at least two people) has a video open and is marked ready.
+    public bool EveryoneReady
+    {
+        get { bool? ready; return Members.Count > 1 && Members.All(m => m.Value != null && MemberReady.TryGetValue(m.Key, out ready) && ready == true); }
+    }
+    /// How many seconds later things happen in this copy than in everyone else's (another release, a longer intro).
+    public double Offset
+    {
+        get { return offset; }
+        set
+        {
+            offset = value;
+            if (synced && !ended) SeekPlayer(PartyNow);
+        }
+    }
     public double RttMs { get { return averageRtt * 1000.0; } }
     public double LastDriftMs { get; private set; }
     public event Action Changed = delegate { };
     public event Action StateUpdated = delegate { };
     public event Action<string, string> ChatReceived = delegate { };
-    public event Action<string, string> Activity = delegate { };
+    public event Action<string> Activity = delegate { };
 
     bool connected, waitingForList, adoptNext, synced, slowed, ended, isReady;
     bool fileJustOpened, switchedFile, unsentChange, unsentSeek;
-    double lastDuration;
+    double lastDuration, offset;
     double partyPosition, partyUpdated;
     bool partyPaused = true;
     int clientIgnoring, serverIgnoring;
@@ -73,18 +93,26 @@ public class Party
         Name = name;
     }
 
+    /// Where this player is, in the party's time.
+    double OwnPosition() { return Math.Max(0, player.GetPosition() - offset); }
+    void SeekPlayer(double partyTime) { player.Seek(Math.Max(0, partyTime + offset)); }
+
     double PartyNow { get { return partyPosition + (partyPaused ? 0 : clock() - partyUpdated); } }
 
     public void SendHello()
     {
-        send(Msg("Hello", new Dictionary<string, object> {
+        var hello = new Dictionary<string, object> {
             { "username", Name },
             { "room", Msg("name", room) },
             { "version", "1.2.255" },     // what Syncplay clients send for old servers
             { "realversion", "1.7.6" },   // the protocol level spoken here
             { "features", new Dictionary<string, object> {
                 { "featureList", true }, { "sharedPlaylists", false }, { "chat", true }, { "readiness", true },
-                { "managedRooms", false }, { "persistentRooms", false }, { "uiMode", "GUI" } } } }));
+                { "managedRooms", false }, { "persistentRooms", false }, { "uiMode", "GUI" } } } };
+        if (Password != "")   // the protocol asks for MD5
+            using (var md5 = MD5.Create())
+                hello["password"] = BitConverter.ToString(md5.ComputeHash(Encoding.UTF8.GetBytes(Password))).Replace("-", "").ToLowerInvariant();
+        send(Msg("Hello", hello));
     }
 
     public void SendChat(string text)
@@ -92,7 +120,6 @@ public class Party
         if (!connected || string.IsNullOrEmpty(text)) return;
         string trimmed = text.Trim();
         if (trimmed.Length == 0) return;
-        if (trimmed.Length > 400) trimmed = trimmed.Substring(0, 400);
         send(Msg("Chat", trimmed));
     }
 
@@ -103,7 +130,6 @@ public class Party
         if (connected)
             send(Msg("Set", Msg("ready", new Dictionary<string, object> {
                 { "isReady", ready }, { "manuallyInitiated", true } })));
-        Activity(ready ? "sync" : "warn", ready ? "You marked yourself ready" : "You marked yourself not ready");
         Changed();
     }
 
@@ -122,7 +148,6 @@ public class Party
             {
                 connected = true;
                 Name = (string)Get(body, "username") ?? Name;
-                Activity("info", "Connected to room " + room + " as " + Name);
                 AnnounceFile();
                 if (isReady) SetReady(true);
             }
@@ -172,7 +197,7 @@ public class Party
         fileJustOpened = true;
         switchedFile = lastDuration > 0;
         ended = synced = false;
-        Activity("file", "Loaded local video (" + FormatTime(player.Duration) + ")");
+        if (switchedFile && isReady) SetReady(false);   // ready for the last video, not for this one
         AnnounceFile();
     }
 
@@ -182,7 +207,6 @@ public class Party
         LastDriftMs = 0;
         if (connected) send(Msg("Set", Msg("file", null)));
         if (connected) Members[Name] = null;
-        Activity("file", "Closed video");
         Changed();
     }
 
@@ -190,14 +214,14 @@ public class Party
     {
         if (!player.Paused) ended = false;
         if (!synced || ended || player.Paused == partyPaused) return;
-        if (player.Paused && NearEnd(player.GetPosition())) return;
+        if (player.Paused && NearEnd(OwnPosition())) return;
         partyPaused = player.Paused;
         SendChange(false);
     }
 
     public void Seeked(double position)
     {
-        if (!synced || ended || Math.Abs(position - PartyNow) <= UserSeek) return;
+        if (!synced || ended || Math.Abs(position - offset - PartyNow) <= UserSeek) return;
         SendChange(true);
     }
 
@@ -248,9 +272,12 @@ public class Party
             var what = Get(info, "event") as Dictionary<string, object>;
             if ((what != null && what.ContainsKey("left")) || (userRoom != null && !room.Equals(Get(userRoom, "name"))))
             {
+                double? file;
+                bool watching = Members.TryGetValue(user.Key, out file) && file != null;
                 if (Members.Remove(user.Key))
-                    Activity("leave", user.Key + " left the party");
+                    Activity(user.Key + " left");
                 MemberReady.Remove(user.Key);
+                if (PauseWhenSomeoneLeaves && watching && synced && !partyPaused && user.Key != Name) player.SetPaused(true);
             }
             else
             {
@@ -258,7 +285,7 @@ public class Party
                 if (info.ContainsKey("file") || isNew)
                     Members[user.Key] = FileLength(info);
                 if (isNew && user.Key != Name)
-                    Activity("join", user.Key + " joined the party");
+                    Activity(user.Key + " joined");
             }
         }
         Changed();
@@ -271,8 +298,9 @@ public class Party
         bool? before, ready = Get(info, "isReady") as bool?;
         MemberReady.TryGetValue(who, out before);
         MemberReady[who] = ready;
+        if (who == Name && ready.HasValue) isReady = ready.Value;   // Syncplay users can mark others ready
         if (ready.HasValue && ready != before && who != Name)
-            Activity("sync", who + (ready.Value ? " is ready" : " is not ready"));
+            Activity(who + (ready.Value ? " is ready" : " is not ready"));
         Changed();
     }
 
@@ -348,23 +376,22 @@ public class Party
             synced = seek = true;
         }
         if (!synced) return;
-        if (NearEnd(position) && (ended || NearEnd(player.GetPosition()))) return;
+        if (NearEnd(position) && (ended || NearEnd(OwnPosition()))) return;
         ended = false;
 
-        double ahead = player.GetPosition() - position;
+        double ahead = OwnPosition() - position;
         LastDriftMs = ahead * 1000.0;
         if (clientIgnoring != 0) return;   // the user acted while the player was answering
         bool mine = by == Name;
         bool toggle = player.Paused != paused;
         bool jump = (seek && !mine) || Math.Abs(ahead) > SeekDrift || (toggle && Math.Abs(ahead) > SlowDrift);
-        if (jump) player.Seek(position);
+        if (jump) SeekPlayer(position);
         if (toggle) player.SetPaused(paused);
         if (jump || paused) NormalSpeed();
         else if (!slowed && !mine && ahead > SlowDrift)
         {
             slowed = true;
             player.SetSpeed(SlowRate);
-            Activity("sync", "Slowing to 0.95x to catch sync");
         }
         else if (slowed && ahead < CaughtUp) NormalSpeed();
 
@@ -372,18 +399,18 @@ public class Party
         if (seek)
         {
             player.ShowMessage(by + " is at " + FormatTime(position));
-            Activity("seek", by + " jumped to " + FormatTime(position));
+            Activity(by + " jumped to " + FormatTime(position));
         }
         else if (toggle)
         {
             player.ShowMessage(by + (paused ? " paused" : " resumed"));
-            Activity(paused ? "pause" : "play", by + (paused ? " paused playback" : " resumed playback"));
+            Activity(by + (paused ? " paused" : " resumed"));
         }
     }
 
     void SendChange(bool seek, object echo = null)
     {
-        partyPosition = player.GetPosition();
+        partyPosition = OwnPosition();
         partyUpdated = clock();
         if (clientIgnoring != 0)
         {
@@ -404,7 +431,7 @@ public class Party
         // everyone back to it when we open a file again.
         if (change || clientIgnoring == 0)
             state["playstate"] = new Dictionary<string, object> {
-                { "position", synced && !ended ? player.GetPosition() : PartyNow }, { "paused", partyPaused }, { "doSeek", seek } };
+                { "position", synced && !ended ? OwnPosition() : PartyNow }, { "paused", partyPaused }, { "doSeek", seek } };
         var ping = new Dictionary<string, object> { { "clientLatencyCalculation", clock() }, { "clientRtt", rtt } };
         if (echo != null) ping["latencyCalculation"] = echo;
         state["ping"] = ping;
@@ -423,7 +450,7 @@ public class Party
         player.SetSpeed(1);
     }
 
-    bool NearEnd(double position) { return player.Duration > 0 && position > player.Duration - 1; }
+    bool NearEnd(double position) { return player.Duration > 0 && position + offset > player.Duration - 1; }
 
     public static string FormatTime(double seconds)
     {

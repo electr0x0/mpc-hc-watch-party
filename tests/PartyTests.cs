@@ -72,7 +72,8 @@ static class PartyTests
     {
         get { object play; return LastState.TryGetValue("playstate", out play) ? (Dictionary<string, object>)play : null; }
     }
-    static void Acknowledge() { State(player.Position, player.Paused, "me", false, D("server", 1, "client", 1)); }
+    static void Acknowledge() { Acknowledge(player.Position); }
+    static void Acknowledge(double position) { State(position, player.Paused, "me", false, D("server", 1, "client", 1)); }
 
     static void Main()
     {
@@ -172,7 +173,7 @@ static class PartyTests
 
         // Readiness toggle & incoming user readiness updates.
         var activities = new List<string>();
-        party.Activity += (k, t) => activities.Add(k + ":" + t);
+        party.Activity += activities.Add;
         party.SetReady(true);
         var setBody = (Dictionary<string, object>)sent.Last(m => m.ContainsKey("Set"))["Set"];
         var readyBody = (Dictionary<string, object>)setBody["ready"];
@@ -189,6 +190,124 @@ static class PartyTests
         party.Receive(D("State", D("ping", D("clientLatencyCalculation", time - 0.12))));
         Check(party.RttHistory.Count >= 1 && party.RttHistory.Last() > 100, "RTT history captures latency sample");
 
+        ReadyTogether();
+        LeavingPauses();
+        OtherRelease();
+        Password();
+        Texts();
+        SavedSettings();
         Console.WriteLine("All party tests passed.");
+    }
+
+    static void Ready(string who, bool ready) { party.Receive(D("Set", D("ready", D("username", who, "isReady", ready)))); }
+
+    static void ReadyTogether()
+    {
+        Join(samWatching: true);
+        party.SetReady(true);
+        Check(!party.EveryoneReady, "one ready person is not everyone");
+        Ready("sam", true);
+        Check(party.EveryoneReady, "everyone is ready");
+        party.Receive(D("Set", D("user", D("bob", D("room", D("name", "room"), "event", D("joined", true))))));
+        Check(!party.EveryoneReady, "someone new without a video is not ready");
+        Ready("me", false);
+        Check(!party.IsReady, "others can change my ready state");
+        party.SetReady(true);
+        party.FileClosed();
+        party.FileOpened();
+        Check(!party.IsReady, "ready does not carry over to the next video");
+        party.Receive(D("List", D("room", D("me", D("file", D("duration", 1000), "isReady", true)))));
+        Check(!party.EveryoneReady, "alone is not everyone");
+    }
+
+    static void Leave(string who) { party.Receive(D("Set", D("user", D(who, D("room", D("name", "room"), "event", D("left", true)))))); }
+
+    static void LeavingPauses()
+    {
+        Join(samWatching: true);
+        State(400, false);
+        Leave("sam");
+        Check(!player.Paused, "someone leaving does not pause by default");
+
+        Join(samWatching: true);
+        party.PauseWhenSomeoneLeaves = true;
+        State(400, false);
+        Leave("eve");
+        Check(!player.Paused, "someone who was not watching does not pause it");
+        Leave("sam");
+        Check(player.Paused && true.Equals(LastPlay["paused"]), "someone leaving pauses for everyone");
+    }
+
+    // My copy has a 5 s longer intro.
+    static void OtherRelease()
+    {
+        Join(samWatching: true);
+        State(400, false);
+        party.Offset = 5;
+        Check(player.Position == 405, "setting the offset moves my player");
+        player.Log = "";
+        State(400, false);
+        Check(player.Log == "" && 400.0.Equals(LastPlay["position"]), "the offset is not a difference, and the party's time is reported");
+        State(600, false, "sam", true);
+        Check(player.Position == 605, "a friend's seek includes my offset");
+        player.Position = 705; party.Seeked(705);
+        Check(700.0.Equals(LastPlay["position"]), "my seek is sent without my offset");
+        Acknowledge(700);
+        party.Offset = -5;
+        State(2, false, "sam", true);
+        Check(player.Position == 0, "never seeks before the start");
+    }
+
+    static void Password()
+    {
+        Join(samWatching: false);
+        party.SendHello();
+        Check(!((Dictionary<string, object>)sent.Last()["Hello"]).ContainsKey("password"), "no password unless set");
+        party.Password = "abc";
+        party.SendHello();
+        Check("900150983cd24fb0d6963f7d28e17f72".Equals(((Dictionary<string, object>)sent.Last()["Hello"])["password"]), "password is sent the way Syncplay expects");
+    }
+
+    static void Texts()
+    {
+        string code, server, host;
+        double seconds;
+        int port;
+        Check(PartyText.ReadInvite(PartyText.Invite("abc123", "example.org:9000"), out code, out server) && code == "abc123" && server == "example.org:9000", "an invite can be read back");
+        Check(PartyText.ReadInvite("Join my MPC-HC Watch Party!\r\nParty code: xyz\r\nServer: syncplay.pl:8999\r\n(Works", out code, out server) && code == "xyz" && server == "syncplay.pl:8999", "a version 2 invite can be read");
+        Check(!PartyText.ReadInvite("abc123", out code, out server) && !PartyText.ReadInvite(null, out code, out server), "a plain code is not an invite");
+        Check(PartyText.ReadTime("90", out seconds) && seconds == 90, "seconds");
+        Check(PartyText.ReadTime(" 12:30 ", out seconds) && seconds == 750, "minutes");
+        Check(PartyText.ReadTime("1:02:30", out seconds) && seconds == 3750, "hours");
+        foreach (string bad in new[] { "", "abc", "1:99", "-5", "NaN", "1:2:3:4", "1:75:00", "99999999999" }) Check(!PartyText.ReadTime(bad, out seconds), "not a time: " + bad);
+        var times = PartyText.Time.Matches("look at 1:02:30 and 5:07, not 1:99 or 1:2:3:44 or 10:30:15:20").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Value);
+        Check(string.Join(" ", times) == "1:02:30 5:07", "times are found in a message: " + string.Join(" ", times));
+        Check(PartyText.ReadServer("example.org", out host, out port) && host == "example.org" && port == 8999, "default port");
+        Check(PartyText.ReadServer("example.org:9000", out host, out port) && host == "example.org" && port == 9000, "own port");
+        foreach (string bad in new[] { "", ":8999", "example.org:", "example.org:0", "example.org:70000", "example.org:x" }) Check(!PartyText.ReadServer(bad, out host, out port), "not a server: " + bad);
+    }
+
+    static void SavedSettings()
+    {
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "watch-party-test-" + Guid.NewGuid()), path = System.IO.Path.Combine(folder, "settings.txt");
+        try
+        {
+            Check(new Settings(path).ConfirmLeave, "defaults without a file");
+            System.IO.Directory.CreateDirectory(folder);
+            System.IO.File.WriteAllLines(path, new[] { "name=Maya", "server=example.org:9000", "theme=studio-light", "topmost=1", "osd=0", "tray=1", "confirmLeave=0", "mpcPath=", "room=a", "room=b", "recentFile=C:\\x=y.mkv", "junk" });
+            var old = new Settings(path);
+            Check(old.Name == "Maya" && old.Server == "example.org:9000" && old.Theme == "light" && old.Topmost && !old.PlayerMessages && old.Tray && !old.ConfirmLeave
+                && string.Join(",", old.Rooms) == "a,b" && old.Files[0] == "C:\\x=y.mkv", "version 2 settings are kept");
+            old.Password = "p\u00e4ss=";
+            old.AutoStart = true;
+            Settings.Remember(old.Rooms, "B", 2);
+            Settings.Remember(old.Rooms, "c", 2);
+            old.Save();
+            old.Save();
+            var saved = new Settings(path);
+            Check(saved.Password == "p\u00e4ss=" && saved.AutoStart && saved.Theme == "light" && string.Join(",", saved.Rooms) == "c,B", "settings are saved and read back");
+            Check(!System.IO.File.ReadAllText(path).Contains("ss="), "the password is not readable in the file");
+        }
+        finally { if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true); }
     }
 }

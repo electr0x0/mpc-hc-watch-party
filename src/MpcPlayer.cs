@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 /// Drives MPC-HC through its remote-control API: https://github.com/clsid2/mpc-hc/blob/develop/src/mpc-hc/MpcApi.h
@@ -35,6 +36,8 @@ public class MpcPlayer : NativeWindow, IPlayer
     static extern bool SetForegroundWindow(IntPtr window);
 
     IntPtr mpc;
+    Process process;
+    string openWhenConnected;
     double position;
 
     public bool HasFile { get; private set; }
@@ -70,8 +73,11 @@ public class MpcPlayer : NativeWindow, IPlayer
     public void Start(string exe)
     {
         // /new: without it an MPC-HC that is already open swallows the command line.
-        Process.Start(exe, "/new /slave " + Handle.ToInt64()).Dispose();
+        process = Process.Start(exe, "/new /slave " + Handle.ToInt64());
     }
+
+    /// Started, but not answering yet.
+    public bool Starting { get { return !Running && process != null && !process.HasExited; } }
 
     public double GetPosition()
     {
@@ -82,12 +88,18 @@ public class MpcPlayer : NativeWindow, IPlayer
     public void SetPaused(bool paused) { Send(paused ? Pause : Play, ""); }
     public void Seek(double seconds) { Send(SetPosition, seconds.ToString("F3", CultureInfo.InvariantCulture)); }
     public void SetSpeed(double rate) { Send(SetRate, rate.ToString(CultureInfo.InvariantCulture)); }
-    public void OpenFile(string path) { if (Running && !string.IsNullOrEmpty(path)) Send(OpenFileCommand, path); }
+    public void OpenFile(string path)
+    {
+        if (Running) Send(OpenFileCommand, path);
+        else openWhenConnected = path;
+    }
     public void FocusWindow() { if (Running) SetForegroundWindow(mpc); }
 
-    public void ShowMessage(string text)
+    public void ShowMessage(string text) { if (ShowOsd) ShowOverVideo(text); }
+
+    public void ShowOverVideo(string text)
     {
-        if (!ShowOsd || !Running || string.IsNullOrEmpty(text)) return;
+        if (!Running || string.IsNullOrEmpty(text)) return;
         string clipped = text.Length > 120 ? text.Substring(0, 120) : text;
         var osd = new OsdData { Corner = 1, Milliseconds = 3000, Text = clipped };
         int size = Marshal.SizeOf(osd);
@@ -124,7 +136,17 @@ public class MpcPlayer : NativeWindow, IPlayer
         var data = (CopyData)Marshal.PtrToStructure(m.LParam, typeof(CopyData));
         string text = data.Data == IntPtr.Zero ? "" : Marshal.PtrToStringUni(data.Data, data.Size / 2).TrimEnd('\0');
         uint command = (uint)data.Command.ToUInt64();
-        if (command == Connect && !Running) mpc = m.WParam;
+        if (command == Connect && !Running)
+        {
+            mpc = m.WParam;
+            if (openWhenConnected != null)
+            {
+                string path = openWhenConnected;
+                openWhenConnected = null;
+                // Not from in here: MPC-HC is still waiting for this message to return.
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() => OpenFile(path)));
+            }
+        }
         else if (m.WParam == mpc) Dispatch(command, text);
     }
 
