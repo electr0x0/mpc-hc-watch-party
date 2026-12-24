@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https://*.metahub.space">
+<meta name="referrer" content="no-referrer">
+<title>Watch Party</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="backdrop" aria-hidden="true"><img id="backdropImage" alt="" hidden></div>
+
+<header id="bar">
+  <button id="homeButton" class="icon" aria-label="Home" title="Home">&#xE80F;</button>
+  <strong id="wordmark">Watch Party</strong>
+  <button id="inviteButton" class="inParty">Copy invite</button>
+  <button id="statusButton" class="quiet inParty" title="Connection and sync"><i id="dot"></i><span id="statusText" role="status"></span></button>
+  <span class="grow"></span>
+  <button id="miniButton" class="icon needsVideo" aria-label="Mini player" title="Mini player (Alt+M)">&#xEE49;</button>
+  <button id="fullButton" class="icon" aria-label="Full screen" title="Full screen (F11)">&#xE740;</button>
+  <button id="settingsButton" class="icon" aria-label="Settings" title="Settings (Ctrl+,)">&#xE713;</button>
+  <button id="leaveButton" class="quiet inParty">Leave</button>
+</header>
+
+<main id="home">
+  <section id="together">
+    <div id="joinPane">
+      <h1>Watch together</h1>
+      <p class="soft">Everyone plays their own copy. Play, pause and seek stay in step.</p>
+      <label>Your name <input id="nameBox" maxlength="16" placeholder="What friends will see" autocomplete="off" spellcheck="false"></label>
+      <button id="startButton" class="primary big">Start a party</button>
+      <div class="or"><span>or join a friend's</span></div>
+      <form id="joinForm" class="row">
+        <input id="codeBox" aria-label="Party code or invite" placeholder="Paste a party code or invite" autocomplete="off" spellcheck="false">
+        <button class="big">Join</button>
+      </form>
+      <p id="startMessage" class="warn" role="alert" hidden></p>
+      <div id="rooms"></div>
+    </div>
+    <div id="partyCard" hidden>
+      <h1 id="partyCardTitle"></h1>
+      <p id="partyCardText" class="soft"></p>
+      <button id="returnButton" class="primary big">Back to the party</button>
+    </div>
+    <article id="feature" hidden></article>
+  </section>
+  <section id="continueRow" hidden><h2>Continue watching</h2><div id="continueList" class="wide"></div></section>
+  <section id="historyRow" hidden>
+    <div class="row"><h2 class="grow">History</h2><button id="clearHistory" class="quiet">Clear history</button></div>
+    <div id="historyList" class="posters"></div>
+  </section>
+</main>
+
+<main id="party" hidden>
+  <div class="column">
+    <article id="titleCard"></article>
+    <section id="people" class="pane">
+      <div class="row"><h2 class="grow">People</h2><span id="readyCount" class="soft"></span></div>
+      <ul id="peopleList" class="scroll grow" tabindex="-1"></ul>
+      <p id="alone" class="soft">It's just you so far. Copy the invite and send it to your friends.</p>
+      <div id="readyRow">
+        <label class="switch"><span>Start when all are ready</span><input type="checkbox" role="switch" data-flag="autoStart"></label>
+        <button id="readyButton" title="Alt+R"></button>
+      </div>
+    </section>
+  </div>
+  <section id="chat" class="pane">
+    <h2>Chat</h2>
+    <div id="chatLines" class="scroll grow" role="log" tabindex="-1"><p id="chatHint" class="soft">Messages also appear over the video. Times like 12:30 become links that take everyone there.</p></div>
+    <form id="chatForm" class="row">
+      <input id="chatBox" maxlength="150" aria-label="Message everyone" placeholder="Message everyone" autocomplete="off">
+      <button id="momentButton" type="button" class="icon needsVideo" aria-label="Add the current time" title="Add the current time (Ctrl+T)">&#xE823;</button>
+      <button class="icon" aria-label="Send" title="Send (Enter)">&#xE724;</button>
+    </form>
+  </section>
+</main>
+
+<main id="settings" hidden>
+  <div class="narrow">
+    <h1>Settings</h1>
+    <fieldset class="setting"><legend>Appearance</legend><div class="choices" id="themes">
+      <button data-theme-choice="system">Windows</button><button data-theme-choice="light">Light</button><button data-theme-choice="dark">Dark</button></div></fieldset>
+    <label class="switch"><span>Keep this window on top</span><input type="checkbox" role="switch" data-flag="topmost"></label>
+    <label class="switch"><span>Hide in the notification area when minimized or closed</span><input type="checkbox" role="switch" data-flag="tray"></label>
+
+    <h2>Player</h2>
+    <fieldset class="setting"><legend>Play videos with</legend><div class="choices" id="players">
+      <button data-player="mpc">MPC-HC</button><button data-player="vlc">VLC</button></div></fieldset>
+    <div class="setting"><span id="playerPath" class="soft clip"></span><button id="locateButton">Change</button></div>
+    <p id="playerNote" class="soft small">Friends can use a different player than you.</p>
+
+    <h2>In a party</h2>
+    <label class="switch"><span>Show who paused or jumped, over the video</span><input type="checkbox" role="switch" data-flag="osd"></label>
+    <label class="switch"><span>Show chat over the video</span><input type="checkbox" role="switch" data-flag="chatOverVideo"></label>
+    <label class="switch"><span>Pause when someone leaves</span><input type="checkbox" role="switch" data-flag="pauseOnLeave"></label>
+    <label class="switch"><span>Ask before leaving</span><input type="checkbox" role="switch" data-flag="confirmLeave"></label>
+
+    <h2>Movies and history</h2>
+    <label class="switch"><span>Remember what I watch <small class="soft">Only on this PC.</small></span><input type="checkbox" role="switch" data-flag="history"></label>
+    <label class="switch"><span>Get posters and descriptions <small class="soft">Sends a guess of the title, never the file name, to the public catalogue Cinemeta.</small></span><input type="checkbox" role="switch" data-flag="onlineInfo"></label>
+
+    <h2>Server</h2>
+    <p id="serverNote" class="soft"></p>
+    <label>Address <input id="serverBox" list="servers" placeholder="syncplay.pl:8999" autocomplete="off" spellcheck="false"></label>
+    <datalist id="servers"><option value="syncplay.pl:8995"><option value="syncplay.pl:8996"><option value="syncplay.pl:8997"><option value="syncplay.pl:8998"><option value="syncplay.pl:8999"></datalist>
+    <label>Password, only if the server has one <input id="passwordBox" type="password" autocomplete="off"></label>
+    <p id="version" class="soft small"></p>
+  </div>
+</main>
+
+<footer id="player" hidden>
+  <div id="offer" class="row" hidden><span class="grow"></span><button id="offerYes" class="primary"></button><button id="offerNo" class="icon" aria-label="Dismiss" title="Dismiss">&#xE8BB;</button></div>
+  <div class="row" id="timeRow">
+    <button id="timeText" class="quiet number" title="Jump to a time (Ctrl+J)">0:00</button>
+    <div id="track" class="grow"><input id="timeline" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position in the video"><output id="hover" hidden></output></div>
+    <span id="durationText" class="soft number">0:00</span>
+  </div>
+  <div id="controls">
+    <div class="clip"><strong id="videoTitle" class="clip"></strong><span id="videoState" class="soft small clip"></span></div>
+    <div class="row" id="transport">
+      <button id="backButton" class="quiet" title="Back 10 seconds (Alt+Left)">&minus;10 s</button>
+      <button id="playButton" class="primary icon"></button>
+      <button id="forwardButton" class="quiet" title="Forward 10 seconds (Alt+Right)">+10 s</button>
+    </div>
+    <div class="row end">
+      <button id="focusButton" class="icon needsVideo" aria-label="Show the player" title="Show the player">&#xE8A7;</button>
+      <button id="openButton" title="Open a video (Ctrl+O)">Open video</button>
+    </div>
+  </div>
+</footer>
+
+<section id="mini" hidden>
+  <button id="miniPlay" class="icon"></button><i id="miniDot"></i>
+  <input id="miniTimeline" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position in the video">
+  <span id="miniTime" class="number small"></span>
+  <button id="miniExpand" class="icon" aria-label="Full window" title="Full window (Alt+M)">&#xEE47;</button>
+</section>
+
+<dialog id="dialog" aria-labelledby="dialogTitle"><form id="dialogForm" method="dialog"></form></dialog>
+<div id="menu" popover role="menu"></div>
+<div id="status" popover>
+  <dl id="statusList"></dl>
+  <svg id="delay" viewBox="0 0 256 36" preserveAspectRatio="none" aria-hidden="true"><polyline id="delayLine"/></svg>
+  <h2>My video's offset</h2>
+  <p class="soft small">For a different release. If yours has a 5 second longer intro, set +5.0 s.</p>
+  <div class="row"><button data-offset="-5">&minus;5</button><button data-offset="-0.1">&minus;0.1</button><strong id="offsetText" class="grow center number"></strong><button data-offset="0.1">+0.1</button><button data-offset="5">+5</button></div>
+</div>
+<div id="download" class="pane" hidden></div>
+<div id="drop" hidden>Drop to open</div>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
