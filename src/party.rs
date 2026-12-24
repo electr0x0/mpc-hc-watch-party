@@ -51,6 +51,8 @@ pub struct Party {
     offset: f64,
     waiting_for_list: bool,
     adopt_next: bool,
+    /// Was in step before the connection was lost.
+    returning: bool,
     ended: bool,
     file_just_opened: bool,
     switched_file: bool,
@@ -72,7 +74,7 @@ impl Party {
             player, clock, room: room.into(), name: name.into(), password: String::new(), pause_when_someone_leaves: false, show_messages: true,
             members: BTreeMap::new(), rtt_history: vec![], last_drift_ms: 0.0, out: vec![], events: vec![],
             connected: false, synced: false, slowed: false, is_ready: false, share: Share::default(), offset: 0.0,
-            waiting_for_list: false, adopt_next: false, ended: false, file_just_opened: false, switched_file: false,
+            waiting_for_list: false, adopt_next: false, returning: false, ended: false, file_just_opened: false, switched_file: false,
             unsent_change: false, unsent_seek: false, last_duration: 0.0, party_position: 0.0, party_updated: 0.0,
             party_paused: true, client_ignoring: 0, server_ignoring: 0, rtt: 0.0, average_rtt: 0.0,
         }
@@ -202,6 +204,7 @@ impl Party {
 
     pub fn disconnected(&mut self) {
         self.connected = false;
+        self.returning |= self.synced;
         self.synced = false;
         self.adopt_next = false;
         self.unsent_change = false;
@@ -347,6 +350,12 @@ impl Party {
             self.adopt_next = true;
             return;
         }
+        self.lead(pause);
+    }
+
+    fn lead(&mut self, pause: bool) {
+        self.adopt_next = false;
+        self.returning = false;
         self.party_paused = pause || self.player.paused();
         self.synced = true;
         if self.player.paused() != self.party_paused {
@@ -395,6 +404,11 @@ impl Party {
     }
 
     fn follow(&mut self, mut position: f64, paused: bool, mut seek: bool, by: Option<&str>) {
+        // The server was restarted and everyone came back at once, each waiting for the others:
+        // its empty new room must not send the film back to the start.
+        if self.adopt_next && (by.is_none() || (self.returning && paused && position == 0.0)) {
+            return self.lead(false);
+        }
         if !paused {
             position += self.average_rtt / 2.0;
         }
@@ -403,6 +417,7 @@ impl Party {
         self.party_updated = (self.clock)();
         if std::mem::take(&mut self.adopt_next) {
             self.synced = true;
+            self.returning = false;
             seek = true;
         }
         if !self.synced || (self.near_end(position) && (self.ended || self.near_end(self.own_position()))) {

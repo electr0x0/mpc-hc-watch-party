@@ -25,7 +25,7 @@ use tao::platform::windows::WindowExtWindows;
 use tao::window::{Fullscreen, Theme, Window};
 use wry::WebView;
 
-pub const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(420, 580);
+pub const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(420, 600);
 const VIDEOS: &[&str] = &["mkv", "mp4", "avi", "mov", "webm", "m4v", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg", "ogv"];
 
 pub enum Event {
@@ -436,7 +436,7 @@ impl App {
                 self.adopt_title();
             }
             NetEvent::Lost(problem) => {
-                self.security = problem;
+                self.security = problem.split(" (os error").next().unwrap_or_default().into();
                 self.connecting = "Reconnecting\u{2026}";
                 party.disconnected();
             }
@@ -850,7 +850,7 @@ impl App {
                 let guess = movies::guess(&file_title(&entry.path));
                 let leading = self.party.as_ref().is_none_or(|p| p.members.iter().all(|(name, m)| *name == p.name || m.file.is_none()));
                 json!({
-                    "entry": entry.key, "title": shown_title(&entry), "duration": self.player.duration(), "card": entry.card, "guess": guess.title, "episode": guess.episode,
+                    "entry": entry.key, "title": shown_title(&entry), "duration": self.player.duration(), "card": entry.card, "hidden": entry.no_info, "guess": guess.title, "episode": guess.episode,
                     "offer": self.offer.filter(|_| leading),
                     "share": self.link.as_ref().map(|l| json!({ "name": l.name, "size": l.size, "site": download::site(&l.url), "checked": l.sha256.is_some() })),
                 })

@@ -42,7 +42,7 @@ const clock = seconds => {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 };
 const now = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const size = bytes => bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(bytes / 1e6)) + " MB";
+const size = bytes => bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0) + " MB";
 const picture = (url, props) => h("img", { src: url, alt: "", loading: "lazy", onerror: e => e.target.remove(), ...props });
 const facts = card => [card.year, card.runtime, card.rating && "\u2605 " + card.rating, (card.genres || []).join(", ")].filter(Boolean).join("  \u00b7  ");
 const named = entry => entry.card?.name || entry.title || "Untitled video";
@@ -169,8 +169,8 @@ function bar(share) {
 }
 
 function renderParty(party, video) {
-  const card = video?.card || party.card;
-  draw("titleCard", [card, !!video, video?.entry, state.settings.flags.onlineInfo, video?.share], () => {
+  const card = video?.card || (!video?.hidden && party.card);
+  draw("titleCard", [card || null, !!video, video?.entry, state.settings.flags.onlineInfo, video?.share], () => {
     if (!card && !video) return null;
     const online = state.settings.flags.onlineInfo;
     return [card?.poster && picture(card.poster, { class: "poster" }), h("div.grow", {},
@@ -357,7 +357,7 @@ function chooseTitle() {
 function showResults({ number, results, error }) {
   if (number !== search || !$("results")) return;
   $("results").replaceChildren(...error ? [h("p.warn", {}, error)] : results.length ? results.map(card => h("button", { type: "button", onclick: () => pickTitle(card) },
-    card.poster ? picture(card.poster) : h("i.blank"), h("span", {}, h("strong", {}, card.name), h("small.soft", {}, [card.year, card.episode && "Series"].filter(Boolean).join("  \u00b7  "))))) : [h("p.soft", {}, "Nothing found.")]);
+    card.poster ? picture(card.poster, { onerror: e => e.target.replaceWith(h("i.blank")) }) : h("i.blank"), h("span", {}, h("strong", {}, card.name), h("small.soft", {}, [card.year, card.episode && "Series"].filter(Boolean).join("  \u00b7  "))))) : [h("p.soft", {}, "Nothing found.")]);
 }
 
 function pickTitle(card) {

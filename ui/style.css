@@ -21,9 +21,9 @@ small { display: block; }
 .row { display: flex; align-items: center; gap: .5em; }
 .grow { flex: 1; min-width: 0; } .center { text-align: center; } .end { justify-content: flex-end; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; display: block; }
-.number { font-variant-numeric: tabular-nums; }
-.scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
-main { flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--track) transparent; position: relative; }
+.number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-y: auto; }
+main { flex: 1; min-height: 0; position: relative; }
 
 button, input { font: inherit; color: inherit; }
 button { border: 0; border-radius: .5em; background: var(--raised); min-height: 2.6em; padding: 0 1.05em; white-space: nowrap; cursor: default; }
@@ -43,7 +43,7 @@ input:not([type=checkbox], [type=range]) {
 }
 input:not([type=checkbox], [type=range]):focus { border-color: var(--text); outline: 1px solid var(--text); outline-offset: 0; }
 ::placeholder { color: var(--soft); opacity: 1; }
-::selection { background: var(--sync); color: var(--window); }
+::selection { background: rgb(from var(--text) r g b / .28); }
 label:not(.switch) { display: block; color: var(--soft); }
 label:not(.switch) input { margin-top: .4em; color: var(--text); }
 .big ~ input, form.row input { flex: 1; min-width: 0; }
@@ -175,6 +175,7 @@ body[data-mini] > :not(#mini) { display: none !important; }
   #party { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: .7em; }
   #titleCard .poster, #titleCard .about, #wordmark { display: none; } #titleCard h1 { font-size: 1.25em; } #titleCard { padding: 0 .4em; }
   .column { gap: .6em; } .pane { padding: .8em 1.1em; }
+  .initial { display: none; } #peopleList li { padding: .15em 0; } #peopleList li > .grow { display: flex; align-items: baseline; gap: .7em; }
   #readyRow { display: flex; align-items: center; gap: 1em; } #readyRow .switch { flex: 1; } #readyRow button { width: auto; margin: 0; min-width: 8em; }
 }
 @media (max-height: 640px) { #titleCard .poster { width: 4.5em; } #titleCard .about { display: none; } }

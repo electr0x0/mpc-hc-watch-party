@@ -148,6 +148,16 @@ mod tests {
         assert!(seen.recv_timeout(Duration::from_secs(9)).is_err(), "it stops when dropped");
     }
 
+    /// cargo test -- --ignored: only shakes hands, no name or room is sent.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn public_server_is_encrypted() {
+        let (events, seen) = channel();
+        let _connection = Connection::open("syncplay.pl".into(), 8999, true, move |e| { let _ = events.send(e); });
+        let first = seen.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(matches!(first, NetEvent::Open { encrypted: true }), "{first:?}");
+    }
+
     #[test]
     fn refuses() {
         let first = |port, password| {

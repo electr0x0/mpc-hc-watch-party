@@ -186,6 +186,22 @@ fn follows_friends() {
 }
 
 #[test]
+fn a_restarted_server_does_not_rewind() {
+    for by in [Value::Null, json!("sam")] {
+        let mut t = Test::join(false);
+        t.user_pauses(false);
+        t.player.position.set(400.0);
+        t.party.disconnected();
+        t.receive(json!({ "Hello": { "username": "me" } }));
+        t.list(true);
+        t.receive(json!({ "State": { "playstate": { "position": 0, "paused": true, "doSeek": false, "setBy": by } } }));
+        assert!(t.player.position.get() == 400.0 && !t.player.paused(), "{by}");
+        let told = t.party.out.iter().rev().find_map(|m| m["State"].get("playstate")).unwrap();
+        assert_eq!(*told, json!({ "position": 400.0, "paused": false, "doSeek": true }), "the others are told where we were");
+    }
+}
+
+#[test]
 fn hostile_input() {
     let mut t = Test::join(true);
     t.receive(json!({ "State": { "playstate": { "position": "x", "paused": "yes" }, "ignoringOnTheFly": { "server": 1e300 } }, "Set": { "user": { "bob": null }, "ready": 5 }, "Hello": null, "List": 3, "Chat": null }));

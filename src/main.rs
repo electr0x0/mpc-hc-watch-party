@@ -75,6 +75,7 @@ fn run(settings: settings::Settings) -> Result<(), Box<dyn std::error::Error>> {
         .with_hotkeys_zoom(false)
         .with_devtools(cfg!(debug_assertions))
         .with_browser_accelerator_keys(false)
+        .with_scroll_bar_style(wry::ScrollBarStyle::FluentOverlay)
         .build(&window)?;
 
     let menu = Menu::new();
