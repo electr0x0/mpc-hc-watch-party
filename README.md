@@ -1,6 +1,6 @@
-# MPC-HC Watch Party
+# Watch Party
 
-Watch local videos in sync with friends, in [MPC-HC](https://github.com/clsid2/mpc-hc) or [VLC](https://www.videolan.org/vlc/). Like Jellyfin's SyncPlay, but without a media server: everyone plays their own copy of the file, and play, pause and seek are shared.
+Host a watch party with your own video files. Watch movies and shows in sync with friends, each in [VLC](https://www.videolan.org/vlc/) or [MPC-HC](https://github.com/clsid2/mpc-hc). Like Jellyfin's SyncPlay, but without a media server: everyone plays their own copy of the file, and play, pause and seek are shared.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/party-dark.png">
@@ -12,7 +12,7 @@ One small Windows program. Nothing to install, no account, no ports to open.
 ## Use it
 
 1. Everyone needs MPC-HC or VLC, and the same video. Friends can use different players.
-2. Start `mpc-hc-watch-party.exe` (download it from [Releases](https://github.com/electr0x0/mpc-hc-watch-party/releases) or build it yourself).
+2. Start `watch-party.exe` (download it from [Releases](https://github.com/electr0x0/watch-party/releases) or build it yourself).
 3. Click **Start a party**, then **Copy invite**, and send it to your friends. They paste the whole invite into the join box.
 4. Open your video from the app, drop it onto the window, or open it in the player the app started.
 5. Click **I'm ready**.
@@ -74,7 +74,11 @@ cargo test
 cargo build --release
 ```
 
-The program is then `target\release\mpc-hc-watch-party.exe`. The interface is plain HTML, CSS and JavaScript in `ui/`, built into the program.
+The program is then `target\release\watch-party.exe`. The interface is plain HTML, CSS and JavaScript in `ui/`, built into the program.
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome in [Issues](https://github.com/electr0x0/watch-party/issues). A good place to start is another player, such as mpv or MPC-BE: players live in `src/player/`, next to VLC and MPC-HC. The sync rules in `src/party.rs` have tests that run without a player.
 
 ## License
 

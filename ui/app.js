@@ -123,7 +123,8 @@ function renderHome() {
   if (party) {
     const others = party.people.length - 1;
     $("partyCardTitle").textContent = state.video ? named(state.video) : "Your party";
-    $("partyCardText").textContent = others > 0 ? `With ${others} ${others === 1 ? "friend" : "friends"}.` : "Nobody else is here yet.";
+    $("partyCardText").textContent = others > 0 ? party.status : "Nobody else is here yet.";
+    draw("partyCardPeople", party.people, people => people.map(personRow));
   }
   draw("rooms", settings.rooms, rooms => rooms.length && [h("span.soft.small", {}, "Recent: "), ...rooms.map(code => h("button.quiet", { "data-key": code, onclick: () => join(code) }, code))]);
 
@@ -147,7 +148,7 @@ function renderHome() {
 
 function tile(entry, art) {
   const name = named(entry), done = entry.duration ? entry.resume / entry.duration : 0;
-  const when = entry.last ? new Date(entry.last * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "";
+  const when = entry.last ? new Date(entry.last * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: new Date(entry.last * 1000).getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "";
   return h("div.tile", {},
     h("button.art", { "data-key": "play" + entry.key, title: name, "aria-label": entry.resume ? `Resume ${name} at ${clock(entry.resume)}` : `Play ${name}`, onclick: () => send("watch", { key: entry.key }) },
       h("span.plain", {}, name), art && picture(art),
@@ -155,7 +156,8 @@ function tile(entry, art) {
       entry.resume != null && h("span.progress", {}, bar(done))),
     h("div.caption", {},
       h("div.grow", {}, h("strong.clip", { title: name }, name),
-        h("span.soft.small.clip", {}, entry.card?.episode || (entry.resume != null ? `${clock(entry.duration - entry.resume)} left` : when))),
+        entry.card?.episode && h("span.soft.small.clip", {}, entry.card.episode),
+        h("span.soft.small.clip", {}, [entry.resume != null && `${clock(entry.duration - entry.resume)} left`, when].filter(Boolean).join("  \u00b7  "))),
       h("button.icon", { "data-key": "more" + entry.key, "aria-label": `More for ${name}`, onclick: e => openMenu(e.currentTarget, [
         [entry.watched ? "Mark as not watched" : "Mark as watched", () => send("mark", { key: entry.key, watched: !entry.watched })],
         entry.resume != null && ["Start from the beginning", () => send("watch", { key: entry.key, restart: true })],
@@ -181,18 +183,22 @@ function renderParty(party, video) {
         online && h("button.quiet", { "data-key": "title", onclick: chooseTitle }, card ? "Wrong title?" : "Find title and poster"),
         h("button.quiet", { "data-key": "share", onclick: shareLink }, video.share ? "Download link shared" : "Share a download link")))];
   });
-  draw("peopleList", party.people, people => people.map(person => h("li", {},
-    h("span.initial", { "aria-hidden": "true" }, person.initial),
-    h("div.grow", {}, h("strong.clip", {}, person.name + (person.me ? " (you)" : "")),
-      h("span.small." + (person.different ? "warn" : "soft"), {}, person.detail)),
-    person.link && !person.me && h("button", { "data-key": "get" + person.name, onclick: () => askDownload(person) }, "Get the file"),
-    person.ready && h("span.check", { "aria-hidden": "true" }, "\uE73E"))));
+  draw("peopleList", party.people, people => people.map(personRow));
   const ready = party.people.filter(p => p.ready).length;
   $("readyCount").textContent = party.people.length > 1 ? `${ready} of ${party.people.length} ready` : "";
   show("alone", party.people.length === 1);
   $("readyButton").textContent = party.ready ? "I'm not ready" : "I'm ready";
   $("readyButton").className = party.ready ? "" : "primary";
   $("readyButton").disabled = !party.connected;
+}
+
+function personRow(person) {
+  return h("li", {},
+    h("span.initial", { "aria-hidden": "true" }, person.initial),
+    h("div.grow", {}, h("strong.clip", {}, person.name + (person.me ? " (you)" : "")),
+      h("span.small." + (person.different ? "warn" : "soft"), {}, person.detail)),
+    person.link && !person.me && h("button", { "data-key": "get" + person.name, onclick: () => askDownload(person) }, "Get the file"),
+    person.ready && h("span.check", { "aria-hidden": "true" }, "\uE73E"));
 }
 
 function renderPlayer(party, video) {

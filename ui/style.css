@@ -109,8 +109,8 @@ body:not([data-party]) .inParty { display: none; }
 #titleCard .poster { width: clamp(4.5em, 8vw, 11em); aspect-ratio: 2 / 3; object-fit: cover; border-radius: .5em; background: var(--surface); flex: none; }
 #titleCard h1 { font-size: 1.7em; } #titleCard .about { -webkit-line-clamp: 2; }
 #titleCard .row { margin: .5em 0 0 -.6em; flex-wrap: wrap; } #titleCard .row button { min-height: 2.1em; padding: 0 .7em; font-size: .92em; }
-#peopleList { list-style: none; padding: 0; margin-top: .5em; }
-#peopleList li { display: flex; align-items: center; gap: .9em; padding: .5em 0; }
+.people { list-style: none; padding: 0; margin-top: .5em; }
+.people li { display: flex; align-items: center; gap: .9em; padding: .5em 0; }
 .initial { width: 2.6em; height: 2.6em; border-radius: 50%; background: var(--raised); display: grid; place-items: center; font-weight: 600; flex: none; }
 .check { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; color: var(--sync); font-size: 1.15em; }
 #alone { margin-bottom: .6em; }

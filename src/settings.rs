@@ -6,7 +6,7 @@ use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CryptProtectDat
 
 pub const DEFAULT_SERVER: &str = "syncplay.pl:8999";
 
-/// Where settings and history live. WATCH_PARTY_HOME lets two copies run side by side for testing.
+/// Where settings and history live, under the app's first name so nobody loses them. WATCH_PARTY_HOME lets two copies run side by side for testing.
 pub fn data_folder() -> PathBuf {
     match env::var_os("WATCH_PARTY_HOME") {
         Some(folder) => folder.into(),
