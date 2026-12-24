@@ -13,7 +13,7 @@ pub fn new_code() -> String {
 
 pub fn invite(code: &str, server: &str) -> String {
     format!(
-        "Join my watch party.\r\nParty code: {code}\r\nServer: {server}\r\nGet the app: https://github.com/electr0x0/mpc-hc-watch-party/releases/latest"
+        "Join my watch party.\r\nParty code: {code}\r\nServer: {server}\r\nGet the app: https://github.com/electr0x0/watch-party/releases/latest"
     )
 }
 

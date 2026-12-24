@@ -6,7 +6,7 @@ license = "MIT"
 description = "Watch local videos in sync with friends"
 
 [[bin]]
-name = "mpc-hc-watch-party"
+name = "watch-party"
 path = "src/main.rs"
 
 [dependencies]
