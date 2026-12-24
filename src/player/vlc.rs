@@ -144,7 +144,8 @@ impl App for Vlc {
         fs::write(self.page.join("status.json"), include_str!("vlc.lua"))?;
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let password = new_code();
-        let process = Command::new(exe).args(["--extraintf=http", "--http-host=127.0.0.1", "--no-one-instance", "--play-and-pause"])
+        // qt-continue: VLC's own offer to resume would move the whole party. This app has one that does not.
+        let process = Command::new(exe).args(["--extraintf=http", "--http-host=127.0.0.1", "--no-one-instance", "--play-and-pause", "--qt-continue=0"])
             .args([format!("--http-port={port}"), format!("--http-password={password}"), format!("--http-src={}", self.page.display())]).spawn()?;
         *self.process.lock().unwrap() = Some(process.id());
         let (sender, receiver) = channel();

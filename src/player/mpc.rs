@@ -160,7 +160,7 @@ unsafe extern "system" fn receive(window: HWND, message: u32, sender: WPARAM, da
         let text = if copy.lpData.is_null() { String::new() } else {
             // Copied byte by byte: nothing promises that the sender's text is aligned.
             let bytes = std::slice::from_raw_parts(copy.lpData as *const u8, copy.cbData as usize);
-            let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|u| *u != 0).collect();
+            let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|u| *u != 0).collect();
             String::from_utf16_lossy(&units)
         };
         (*state).receive(HWND(sender.0 as _), copy.dwData as u32, &text);

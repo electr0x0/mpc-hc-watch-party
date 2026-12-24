@@ -348,7 +348,11 @@ impl App {
                 self.everyone_was_ready = false;
                 self.countdown = None;
             }
-            "onlineInfo" if on => self.look_up(),
+            "onlineInfo" => {
+                self.look_up();   // does nothing when turned off
+                self.update_share();
+                self.send_history();
+            }
             _ => {}
         }
     }
@@ -714,7 +718,8 @@ impl App {
 
     fn my_share(&mut self) -> Share {
         let link = self.link.clone();
-        match self.current.and_then(|key| self.library.get(key)) { Some(entry) => Share { id: entry.id.clone(), at: entry.at, link }, None => Share::default() }
+        let online = self.settings.online_info;
+        match self.current.and_then(|key| self.library.get(key)) { Some(entry) => Share { id: entry.id.clone().filter(|_| online), at: entry.at, link }, None => Share::default() }
     }
 
     fn update_share(&mut self) {
@@ -826,9 +831,18 @@ impl App {
 
     fn toast(&self, text: &str) { self.tell(json!({ "type": "toast", "text": text })); }
 
+    /// With online info turned off, saved cards must not load their pictures either.
+    fn card(&self, card: Option<&Card>) -> Option<Card> {
+        let mut card = card?.clone();
+        if !self.settings.online_info {
+            (card.poster, card.background) = (String::new(), String::new());
+        }
+        Some(card)
+    }
+
     fn send_history(&self) {
         let entries: Vec<Value> = self.library.entries.iter().filter(|e| !e.private).take(200).map(|e| json!({
-            "key": e.key, "title": shown_title(e), "duration": e.duration, "resume": e.resume(), "watched": e.watched, "last": e.last, "card": e.card,
+            "key": e.key, "title": shown_title(e), "duration": e.duration, "resume": e.resume(), "watched": e.watched, "last": e.last, "card": self.card(e.card.as_ref()),
         })).collect();
         self.tell(json!({ "type": "history", "entries": entries }));
     }
@@ -838,7 +852,7 @@ impl App {
         if !self.loaded {
             return;
         }
-        let video = self.player.has_file().then(|| self.current).flatten().and_then(|key| self.library.get(key)).cloned();
+        let video = self.player.has_file().then_some(self.current).flatten().and_then(|key| self.library.get(key)).cloned();
         let state = json!({
             "type": "state", "version": env!("CARGO_PKG_VERSION"), "theme": if self.dark() { "dark" } else { "light" },
             "fullscreen": self.window.fullscreen().is_some(), "mini": self.mini.is_some(), "paused": self.player.paused(),
@@ -850,7 +864,7 @@ impl App {
                 let guess = movies::guess(&file_title(&entry.path));
                 let leading = self.party.as_ref().is_none_or(|p| p.members.iter().all(|(name, m)| *name == p.name || m.file.is_none()));
                 json!({
-                    "entry": entry.key, "title": shown_title(&entry), "duration": self.player.duration(), "card": entry.card, "hidden": entry.no_info, "guess": guess.title, "episode": guess.episode,
+                    "entry": entry.key, "title": shown_title(&entry), "duration": self.player.duration(), "card": self.card(entry.card.as_ref()), "hidden": entry.no_info, "guess": guess.title, "episode": guess.episode,
                     "offer": self.offer.filter(|_| leading),
                     "share": self.link.as_ref().map(|l| json!({ "name": l.name, "size": l.size, "site": download::site(&l.url), "checked": l.sha256.is_some() })),
                 })
@@ -878,7 +892,7 @@ impl App {
         json!({
             "code": party.room, "server": self.server, "security": self.security, "status": status, "tone": tone, "connected": party.connected,
             "ready": party.is_ready, "offset": party.offset(), "countdown": self.countdown.map(|(left, _)| left),
-            "card": party.title().and_then(|s| s.id.as_ref()).and_then(|id| self.cards.get(id)),
+            "card": party.title().and_then(|s| s.id.as_ref()).and_then(|id| self.card(self.cards.get(id)?.as_ref())),
             "people": people.iter().map(|(name, m)| {
                 let different = playing && m.file.is_some_and(|length| (length - self.player.duration()).abs() > 2.5);
                 json!({
